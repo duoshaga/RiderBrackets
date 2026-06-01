@@ -1,0 +1,19 @@
+<idea-plugin>
+    <id>com.riderbrackets</id>
+    <name>Rider Brackets</name>
+    <vendor>Rider Brackets</vendor>
+    <description><![CDATA[
+        Lightweight rainbow bracket highlighting for JetBrains Rider and IntelliJ Platform IDEs.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="com.riderbrackets.settings.RiderBracketsSettings"/>
+        <postStartupActivity implementation="com.riderbrackets.RiderBracketsStartupActivity"/>
+        <applicationConfigurable
+            instance="com.riderbrackets.settings.RiderBracketsConfigurable"
+            id="com.riderbrackets.settings"
+            displayName="Rider Brackets"/>
+    </extensions>
+</idea-plugin>

@@ -1,0 +1,9 @@
+.gradle/
+.gradle-local/
+.jdks/
+build/
+out/
+
+*.iml
+.idea/
+.intellijPlatform
