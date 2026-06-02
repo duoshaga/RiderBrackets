@@ -3,6 +3,8 @@ package com.riderbrackets
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.event.CaretEvent
+import com.intellij.openapi.editor.event.CaretListener
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.event.VisibleAreaEvent
@@ -14,6 +16,7 @@ import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.Alarm
+import com.riderbrackets.settings.BraceGuideMode
 import com.riderbrackets.settings.RiderBracketsSettings
 import java.awt.Color
 import java.awt.Point
@@ -46,9 +49,16 @@ internal class BracketEditorController(
         }
     }
 
+    private val caretListener = object : CaretListener {
+        override fun caretPositionChanged(event: CaretEvent) {
+            scheduleUpdate()
+        }
+    }
+
     init {
         editor.document.addDocumentListener(documentListener, this)
         editor.scrollingModel.addVisibleAreaListener(visibleAreaListener)
+        editor.caretModel.addCaretListener(caretListener, this)
     }
 
     fun scheduleUpdate() {
@@ -64,6 +74,7 @@ internal class BracketEditorController(
         alarm.cancelAllRequests()
         editor.document.removeDocumentListener(documentListener)
         editor.scrollingModel.removeVisibleAreaListener(visibleAreaListener)
+        editor.caretModel.removeCaretListener(caretListener)
         clearHighlighters()
     }
 
@@ -107,18 +118,43 @@ internal class BracketEditorController(
 
         ApplicationManager.getApplication().invokeLater {
             if (!project.isDisposed && !editor.isDisposed && !Disposer.isDisposed(this)) {
-                replaceHighlighters(brackets, settings.paletteColors())
+                replaceHighlighters(
+                    brackets = brackets,
+                    palette = settings.paletteColors(),
+                    braceGuideMode = settings.braceGuideMode,
+                    includeOpeningBraceInCaretScope = settings.caretScopeIncludesOpeningBrace,
+                )
             }
         }
     }
 
-    private fun replaceHighlighters(brackets: List<BracketToken>, palette: List<Color>) {
+    private fun replaceHighlighters(
+        brackets: List<BracketToken>,
+        palette: List<Color>,
+        braceGuideMode: BraceGuideMode,
+        includeOpeningBraceInCaretScope: Boolean,
+    ) {
         clearHighlighters()
         if (palette.isEmpty()) {
             return
         }
 
         val markup = editor.markupModel
+        if (braceGuideMode != BraceGuideMode.NONE) {
+            for (guide in filterBraceGuides(buildBraceGuides(brackets), braceGuideMode, includeOpeningBraceInCaretScope)) {
+                val color = palette[guide.depth % palette.size]
+                val highlighter = markup.addRangeHighlighter(
+                    guide.openOffset,
+                    guide.closeOffset + 1,
+                    HighlighterLayer.ADDITIONAL_SYNTAX + 8,
+                    TextAttributes(),
+                    HighlighterTargetArea.EXACT_RANGE,
+                )
+                highlighter.customRenderer = BraceGuideRenderer(guide.openOffset, guide.closeOffset, color)
+                highlighters += highlighter
+            }
+        }
+
         for (token in brackets) {
             val attributes = TextAttributes().also {
                 it.foregroundColor = palette[token.depth % palette.size]
@@ -131,6 +167,57 @@ internal class BracketEditorController(
                 HighlighterTargetArea.EXACT_RANGE,
             )
         }
+    }
+
+    private fun filterBraceGuides(
+        guides: List<BraceGuide>,
+        mode: BraceGuideMode,
+        includeOpeningBraceInCaretScope: Boolean,
+    ): List<BraceGuide> {
+        if (mode == BraceGuideMode.ALL) {
+            return guides
+        }
+
+        val offset = currentScopeOffset()
+        return guides
+            .filter {
+                val startOffset = if (includeOpeningBraceInCaretScope) it.openOffset else it.openOffset + 1
+                offset in startOffset..it.closeOffset
+            }
+            .maxByOrNull { it.depth }
+            ?.let { listOf(it) }
+            .orEmpty()
+    }
+
+    private fun currentScopeOffset(): Int {
+        val documentLength = editor.document.textLength
+        if (documentLength == 0) {
+            return 0
+        }
+
+        return editor.caretModel.offset.coerceIn(0, documentLength - 1)
+    }
+
+    private fun buildBraceGuides(brackets: List<BracketToken>): List<BraceGuide> {
+        val stack = ArrayDeque<BracketToken>()
+        val guides = ArrayList<BraceGuide>()
+        val document = editor.document
+
+        for (token in brackets) {
+            when (token.char) {
+                '{' -> stack.addLast(token)
+                '}' -> {
+                    val open = stack.removeLastOrNull() ?: continue
+                    val openLine = document.getLineNumber(open.offset)
+                    val closeLine = document.getLineNumber(token.offset)
+                    if (closeLine > openLine) {
+                        guides += BraceGuide(open.offset, token.offset, open.depth)
+                    }
+                }
+            }
+        }
+
+        return guides
     }
 
     private fun clearHighlighters() {

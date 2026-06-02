@@ -14,11 +14,17 @@ class RiderBracketsSettings : PersistentStateComponent<RiderBracketsSettings.Sta
     override fun getState(): State = state
 
     override fun loadState(state: State) {
+        if (!state.braceGuidesEnabled) {
+            state.braceGuideMode = BraceGuideMode.NONE
+        }
         this.state = state
     }
 
     data class State(
         var enabled: Boolean = true,
+        var braceGuidesEnabled: Boolean = true,
+        var braceGuideMode: BraceGuideMode = BraceGuideMode.ALL,
+        var caretScopeIncludesOpeningBrace: Boolean = true,
         var visibleLineMargin: Int = 120,
         var maxVisibleBrackets: Int = 8_000,
         var palette: MutableList<String> = mutableListOf(
@@ -35,4 +41,12 @@ class RiderBracketsSettings : PersistentStateComponent<RiderBracketsSettings.Sta
         fun getInstance(): RiderBracketsSettings =
             ApplicationManager.getApplication().getService(RiderBracketsSettings::class.java)
     }
+}
+
+enum class BraceGuideMode(private val label: String) {
+    NONE("No brace guides"),
+    ACTIVE_SCOPE("Caret scope only"),
+    ALL("All brace guides");
+
+    override fun toString(): String = label
 }

@@ -85,12 +85,12 @@ internal object BracketScanner {
                             escaped = false
                         }
                         c in profile.openingBrackets -> {
-                            emit(output, i, depth, maxBrackets)
+                            emit(output, i, c, depth, maxBrackets)
                             depth++
                         }
                         c in profile.closingBrackets -> {
                             depth = max(0, depth - 1)
-                            emit(output, i, depth, maxBrackets)
+                            emit(output, i, c, depth, maxBrackets)
                         }
                     }
                 }
@@ -144,12 +144,12 @@ internal object BracketScanner {
         return ScanPosition(depth, state)
     }
 
-    private fun emit(output: MutableList<BracketToken>?, offset: Int, depth: Int, maxBrackets: Int) {
+    private fun emit(output: MutableList<BracketToken>?, offset: Int, char: Char, depth: Int, maxBrackets: Int) {
         if (output == null) {
             return
         }
         if (output.size < maxBrackets) {
-            output += BracketToken(offset, depth)
+            output += BracketToken(offset, char, depth)
         }
     }
 
@@ -168,6 +168,7 @@ internal object BracketScanner {
 
 internal data class BracketToken(
     val offset: Int,
+    val char: Char,
     val depth: Int,
 )
 

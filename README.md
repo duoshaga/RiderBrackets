@@ -18,6 +18,7 @@ The plugin does not rescan the whole document on every repaint. It:
 - stores scanner state and bracket depth by fixed-size line chunks;
 - invalidates only chunks after an edit location;
 - hard-caps synchronous pre-scan work for very large files and falls back to a safe approximate depth when there is not enough cached context yet.
+- can draw multi-line brace guides for none, only the caret scope, or all visible brace scopes.
 
 This keeps typing and scrolling responsive in large generated files while still converging to stable colors as nearby chunks are scanned.
 
